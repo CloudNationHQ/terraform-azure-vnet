@@ -11,7 +11,8 @@ TEST_ARGS := $(if $(skip-destroy),-skip-destroy=$(skip-destroy)) \
              $(if $(local),-local=$(local))
 
 # Tests run with validor's runner, built from the validor module itself, so this
-# repository has no Go code. Bump VALIDOR_VERSION to pick up validor fixes.
+# repository has no Go code. CI sets VALIDOR_VERSION centrally (validate.yml in
+# terraform-azure-workflows); this default only applies to local runs.
 VALIDOR_VERSION ?= v1.21.0
 VALIDOR = $(shell go env GOPATH)/bin/validor-$(VALIDOR_VERSION).test
 
