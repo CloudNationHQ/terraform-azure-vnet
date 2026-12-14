@@ -11,10 +11,3 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "feat(deps):"
-
-  - package-ecosystem: "gomod"
-    directory: "/tests"
-    schedule:
-      interval: "weekly"
-    commit-message:
-      prefix: "feat(deps):"
