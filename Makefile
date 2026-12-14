@@ -11,28 +11,32 @@ TEST_ARGS := $(if $(skip-destroy),-skip-destroy=$(skip-destroy)) \
              $(if $(local),-local=$(local))
 
 # Tests run with validor's runner, built from the validor module itself, so this
-# repository has no Go code. CI sets VALIDOR_VERSION centrally (validate.yml in
-# terraform-azure-workflows); this default only applies to local runs.
-VALIDOR_VERSION ?= v1.21.0
-VALIDOR = $(shell go env GOPATH)/bin/validor-$(VALIDOR_VERSION).test
+# repository has no Go code and no validor version to maintain. CI sets VALIDOR_VERSION
+# once (validate.yml in terraform-azure-workflows); local runs use validor's latest
+# release, or pin one with: make test VALIDOR_VERSION=vX.Y.Z
+# Pass any other runner flag with ARGS, e.g.: make test ARGS="-namespace foo"
+VALIDOR_MODULE = github.com/cloudnationhq/az-cn-go-validor
+VALIDOR = $(shell go env GOPATH)/bin/validor.test
 
 validor:
-	go mod download github.com/cloudnationhq/az-cn-go-validor@$(VALIDOR_VERSION)
-	mkdir -p "$(dir $(VALIDOR))"
-	go test -C "$$(go env GOMODCACHE)/github.com/cloudnationhq/az-cn-go-validor@$(VALIDOR_VERSION)/runner" \
-		-tags validor_runner -c -o "$(VALIDOR)" .
+	@v="$(VALIDOR_VERSION)"; \
+	[ -n "$$v" ] || v=$$(go list -m -f '{{.Version}}' $(VALIDOR_MODULE)@latest) || exit 1; \
+	echo "validor $$v"; \
+	go mod download $(VALIDOR_MODULE)@$$v && \
+	mkdir -p "$(dir $(VALIDOR))" && \
+	go test -C "$$(go env GOMODCACHE)/$(VALIDOR_MODULE)@$$v/runner" -tags validor_runner -c -o "$(VALIDOR)" .
 
 test: validor
-	"$(VALIDOR)" -mode single -test.timeout 60m $(TEST_ARGS)
+	"$(VALIDOR)" -mode single -test.timeout 60m $(TEST_ARGS) $(ARGS)
 
 test-sequential: validor
-	"$(VALIDOR)" -mode sequential -test.timeout 60m $(TEST_ARGS)
+	"$(VALIDOR)" -mode sequential -test.timeout 60m $(TEST_ARGS) $(ARGS)
 
 test-parallel: validor
-	"$(VALIDOR)" -mode parallel -test.timeout 60m $(TEST_ARGS)
+	"$(VALIDOR)" -mode parallel -test.timeout 60m $(TEST_ARGS) $(ARGS)
 
 test-local: validor
-	"$(VALIDOR)" -mode local -test.timeout 60m $(TEST_ARGS)
+	"$(VALIDOR)" -mode local -test.timeout 60m $(TEST_ARGS) $(ARGS)
 
 docs:
 	@echo "Generating documentation for root and modules..."
