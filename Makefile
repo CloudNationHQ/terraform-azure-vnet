@@ -1,4 +1,4 @@
-.PHONY: all install-tools validate fmt docs test test-parallel test-sequential test-local
+.PHONY: all install-tools validate fmt docs test test-parallel test-sequential test-local validor
 
 all: install-tools validate fmt docs
 
@@ -10,17 +10,33 @@ TEST_ARGS := $(if $(skip-destroy),-skip-destroy=$(skip-destroy)) \
              $(if $(example),-example=$(example)) \
              $(if $(local),-local=$(local))
 
-test:
-	cd tests && go test -v -timeout 60m -run '^TestApplyNoError$$' -args $(TEST_ARGS) .
+# Tests run with validor's runner, built from the validor module itself, so this
+# repository has no Go code and no validor version to maintain. CI sets VALIDOR_VERSION
+# once (validate.yml in terraform-azure-workflows); local runs use validor's latest
+# release, or pin one with: make test VALIDOR_VERSION=vX.Y.Z
+# Pass any other runner flag with ARGS, e.g.: make test ARGS="-namespace foo"
+VALIDOR_MODULE = github.com/cloudnationhq/az-cn-go-validor
+VALIDOR = $(shell go env GOPATH)/bin/validor.test
 
-test-sequential:
-	cd tests && go test -v -timeout 60m -run '^TestApplyAllSequential$$' -args $(TEST_ARGS) .
+validor:
+	@v="$(VALIDOR_VERSION)"; \
+	[ -n "$$v" ] || v=$$(go list -m -f '{{.Version}}' $(VALIDOR_MODULE)@latest) || exit 1; \
+	echo "validor $$v"; \
+	go mod download $(VALIDOR_MODULE)@$$v && \
+	mkdir -p "$(dir $(VALIDOR))" && \
+	go test -C "$$(go env GOMODCACHE)/$(VALIDOR_MODULE)@$$v/runner" -tags validor_runner -c -o "$(VALIDOR)" .
 
-test-parallel:
-	cd tests && go test -v -timeout 60m -run '^TestApplyAllParallel$$' -args $(TEST_ARGS) .
+test: validor
+	"$(VALIDOR)" -mode single -test.timeout 60m $(TEST_ARGS) $(ARGS)
 
-test-local:
-	cd tests && go test -v -timeout 60m -run '^TestApplyAllLocal$$' -args $(TEST_ARGS) .
+test-sequential: validor
+	"$(VALIDOR)" -mode sequential -test.timeout 60m $(TEST_ARGS) $(ARGS)
+
+test-parallel: validor
+	"$(VALIDOR)" -mode parallel -test.timeout 60m $(TEST_ARGS) $(ARGS)
+
+test-local: validor
+	"$(VALIDOR)" -mode local -test.timeout 60m $(TEST_ARGS) $(ARGS)
 
 docs:
 	@echo "Generating documentation for root and modules..."
