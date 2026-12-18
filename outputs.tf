@@ -1,6 +1,14 @@
 output "vnet" {
   description = "contains virtual network configuration"
   value       = (var.use_existing_vnet || coalesce(var.vnet.use_existing_vnet, false)) ? data.azurerm_virtual_network.this["this"] : azurerm_virtual_network.this["this"]
+
+  # Callers that attach to the VNet (hub connections, peerings) must wait until it is no longer Updating.
+  depends_on = [
+    azurerm_subnet.this,
+    azurerm_subnet_network_security_group_association.this,
+    azurerm_subnet_route_table_association.this,
+    azurerm_virtual_network_dns_servers.this,
+  ]
 }
 
 output "subnets" {
